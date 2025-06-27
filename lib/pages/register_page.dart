@@ -2,6 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'login_page.dart';
+import 'main_navigation.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:kuisapp/models/profile_model.dart';
+import 'package:kuisapp/provider/profile_provider.dart';
+import 'package:provider/provider.dart';
+import 'package:kuisapp/services/password_service.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({Key? key}) : super(key: key);
@@ -15,30 +21,81 @@ class _RegisterPageState extends State<RegisterPage> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   bool _isLoading = false;
+  final _formKey = GlobalKey<FormState>();
 
   Future<void> _register() async {
-    setState(() { _isLoading = true; });
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+    setState(() {
+      _isLoading = true;
+    });
+
     try {
-      await FirebaseAuth.instance.createUserWithEmailAndPassword(
+      // 1. Create user in Firebase Auth
+      UserCredential userCredential =
+          await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: _emailController.text.trim(),
         password: _passwordController.text.trim(),
       );
-      // Simpan nama lengkap ke SharedPreferences
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('userName', _namaLengkapController.text.trim());
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Registrasi berhasil! Silakan login.')),
-      );
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const LoginPage()),
-      );
+
+      User? user = userCredential.user;
+
+      if (user != null) {
+        // 2. Hash password for Firestore storage
+        String hashedPassword = PasswordService.hashPassword(_passwordController.text.trim());
+        
+        // 3. Create ProfileModel instance with hashed password
+        final newProfile = ProfileModel(
+          uid: user.uid,
+          username: _namaLengkapController.text.trim(),
+          email: _emailController.text.trim(),
+          hashedPassword: hashedPassword,
+        );
+
+        // 4. Save user profile to Firestore using Provider
+        if (!mounted) return;
+        final profileProvider = Provider.of<ProfileProvider>(context, listen: false);
+        bool success = await profileProvider.createProfile(newProfile);
+
+        if (success) {
+          // 5. Save additional info to SharedPreferences
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('userName', _namaLengkapController.text.trim());
+          await prefs.setBool('isLoggedIn', true);
+
+          if (!mounted) return;
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Registrasi berhasil! Anda telah login.')),
+          );
+
+          // 6. Navigate to main navigation
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => const MainNavigation()),
+          );
+        } else {
+          // Handle profile creation failure
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+                content: Text(
+                    profileProvider.error ?? 'Gagal menyimpan data profil.')),
+          );
+        }
+      }
     } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.message ?? 'Registrasi gagal')),
       );
     } finally {
-      setState(() { _isLoading = false; });
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -69,6 +126,7 @@ class _RegisterPageState extends State<RegisterPage> {
               ),
               const SizedBox(height: 32),
               Form(
+                key: _formKey,
                 child: Column(
                   children: [
                     TextFormField(

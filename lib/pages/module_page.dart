@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'chapter_content_page.dart';
 import 'quiz_page.dart';
 import '../services/certificate_service.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class Chapter {
   final String title;
@@ -21,11 +22,13 @@ class Chapter {
 class ModulePage extends StatefulWidget {
   final String moduleTitle;
   final List<Chapter> chapters;
+  final String? videoUrl;
 
   const ModulePage({
     Key? key,
     required this.moduleTitle,
     required this.chapters,
+    this.videoUrl,
   }) : super(key: key);
 
   @override
@@ -36,6 +39,7 @@ class _ModulePageState extends State<ModulePage> {
   late List<Chapter> _chapters;
   bool _allChaptersCompleted = false;
   bool _quizCompleted = false;
+  double _quizScore = 0.0;
   String _userName = '';
 
   @override
@@ -61,6 +65,7 @@ class _ModulePageState extends State<ModulePage> {
     }
     _checkAllChaptersCompleted();
     _quizCompleted = prefs.getBool('allQuizzesCompleted') ?? false;
+    _quizScore = prefs.getDouble('${widget.moduleTitle}_quiz_score') ?? 0.0;
     setState(() {});
   }
 
@@ -112,9 +117,29 @@ class _ModulePageState extends State<ModulePage> {
     setState(() {});
   }
 
+  String? getYoutubeId(String url) {
+    final regExp = RegExp(r'(?:v=|be/|embed/|shorts/|youtu.be/|watch\?v=)([\w-]{11})');
+    final match = regExp.firstMatch(url);
+    return match != null ? match.group(1) : null;
+  }
+
+  void _launchYoutube(BuildContext context, String url) async {
+    final uri = Uri.parse(url);
+    print('Launching: $uri');
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Tidak bisa membuka link YouTube')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final bool canDownloadCertificate = _allChaptersCompleted && _quizCompleted;
+    final bool canDownloadCertificate = _allChaptersCompleted && _quizCompleted && _quizScore >= 0.75;
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6FA),
       appBar: AppBar(
@@ -135,125 +160,196 @@ class _ModulePageState extends State<ModulePage> {
             ),
           ),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.quiz),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => QuizPage(
-                    moduleTitle: widget.moduleTitle,
-                  ),
-                ),
-              ).then((_) => _loadCompletionStatus());
-            },
-          ),
-        ],
       ),
       body: Stack(
         children: [
-          ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 180),
-            itemCount: _chapters.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 12),
-            itemBuilder: (context, index) {
-              final chapter = _chapters[index];
-              return Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                  leading: Container(
-                    width: 45,
-                    height: 45,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF6C63FF), Color(0xFF4A45B1)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
+          ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 220),
+            children: [
+              if (widget.videoUrl != null && widget.videoUrl!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Video Pembelajaran', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                      const SizedBox(height: 8),
+                      Builder(
+                        builder: (context) {
+                          final videoId = getYoutubeId(widget.videoUrl!);
+                          if (videoId == null) {
+                            return Text(widget.videoUrl!, style: const TextStyle(color: Colors.blue));
+                          }
+                          final thumbUrl = 'https://img.youtube.com/vi/$videoId/0.jpg';
+                          print('Thumb URL: $thumbUrl');
+                          return GestureDetector(
+                            onTap: () => _launchYoutube(context, widget.videoUrl!),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Stack(
+                                children: [
+                                  Image.network(
+                                    thumbUrl,
+                                    fit: BoxFit.cover,
+                                    height: 200,
+                                    width: double.infinity,
+                                  ),
+                                  const Positioned(
+                                    top: 0,
+                                    bottom: 0,
+                                    left: 0,
+                                    right: 0,
+                                    child: Center(
+                                      child: Icon(Icons.play_circle_fill, color: Colors.white, size: 64),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                      borderRadius: BorderRadius.circular(12),
+                    ],
+                  ),
+                ),
+              ...List.generate(_chapters.length, (index) {
+                final chapter = _chapters[index];
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.05),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                    leading: Container(
+                      width: 45,
+                      height: 45,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF6C63FF), Color(0xFF4A45B1)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Center(
+                        child: Text(
+                          '${index + 1}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
+                          ),
+                        ),
+                      ),
                     ),
-                    child: Center(
-                      child: Text(
-                        '${index + 1}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 18,
+                    title: Text(
+                      chapter.title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: Color(0xFF2D3142),
+                      ),
+                    ),
+                    subtitle: Text(
+                      chapter.duration,
+                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                    onTap: () => _openChapter(index),
+                  ),
+                );
+              }),
+              // Quiz Button Section
+              if (_completionPercentage == 1.0) ...[
+                const SizedBox(height: 24),
+                Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.05),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => QuizPage(
+                              moduleTitle: widget.moduleTitle,
+                            ),
+                          ),
+                        ).then((_) => _loadCompletionStatus());
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF6C63FF).withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(
+                                Icons.quiz_rounded,
+                                color: Color(0xFF6C63FF),
+                                size: 24,
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Mulai Kuis',
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF2D3142),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Test pemahaman Anda tentang ${widget.moduleTitle}',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      color: Colors.grey[600],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(
+                              Icons.arrow_forward_ios_rounded,
+                              color: Color(0xFF6C63FF),
+                              size: 20,
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                  title: Text(
-                    chapter.title,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 16,
-                      color: Color(0xFF2D3142),
-                    ),
-                  ),
-                  subtitle: Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.access_time,
-                          size: 16,
-                          color: Colors.grey[600],
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          chapter.duration,
-                          style: TextStyle(
-                            color: Colors.grey[600],
-                            fontSize: 14,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  trailing: chapter.isCompleted
-                      ? Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Colors.green.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Icon(
-                            Icons.check_circle,
-                            color: Colors.green,
-                            size: 24,
-                          ),
-                        )
-                      : Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: Colors.grey.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(
-                            Icons.lock_outline,
-                            color: Colors.grey[600],
-                            size: 24,
-                          ),
-                        ),
-                  onTap: () async {
-                    await _openChapter(index);
-                  },
                 ),
-              );
-            },
+              ],
+            ],
           ),
           Positioned(
             left: 16,

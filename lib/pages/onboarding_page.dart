@@ -16,7 +16,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   final List<Map<String, dynamic>> pages = [
     {
-      "title": "Selamat Datang di KuisMan",
+      "title": "Selamat Datang di KuisApp",
       "desc": "Belajar sambil bermain kuis, pengalaman seru yang tak terlupakan!",
       "icon": Icons.school,
       "color": Colors.blueAccent

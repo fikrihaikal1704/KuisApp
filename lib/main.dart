@@ -5,12 +5,27 @@ import 'pages/main_navigation.dart'; // BottomNavigationBar: Home & Profile
 import 'pages/login_page.dart';     // <- Tambahkan ini
 import 'package:intl/date_symbol_data_local.dart';
 import 'pages/onboarding_page.dart';
+import 'package:provider/provider.dart';
+import 'provider/course_provider.dart';
+import 'provider/quiz_question_provider.dart';
+import 'provider/quiz_result_provider.dart';
+import 'package:kuisapp/provider/profile_provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
   await initializeDateFormatting('id_ID', null);
-  runApp(const MyApp());
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => CourseProvider()),
+        ChangeNotifierProvider(create: (_) => QuizResultProvider()),
+        ChangeNotifierProvider(create: (_) => QuizQuestionProvider()),
+        ChangeNotifierProvider(create: (_) => ProfileProvider()),
+      ],
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {

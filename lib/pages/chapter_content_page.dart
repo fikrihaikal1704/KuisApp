@@ -121,28 +121,9 @@ class _ChapterContentPageState extends State<ChapterContentPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  _buildContentSection(
-                    title: 'Overview',
-                    content: widget.chapter.content,
-                    icon: Icons.info_outline,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildContentSection(
-                    title: 'Key Points',
-                    content: '• Understanding the basic concepts\n• Learning the fundamental principles\n• Practical examples and exercises\n• Best practices and tips',
-                    icon: Icons.lightbulb_outline,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildContentSection(
-                    title: 'Practice Exercise',
-                    content: 'Complete the following exercises to reinforce your understanding:\n\n1. Review the concepts covered\n2. Try the provided examples\n3. Complete the practice questions\n4. Test your knowledge with the quiz',
-                    icon: Icons.assignment_outlined,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildContentSection(
-                    title: 'Additional Resources',
-                    content: '• Official documentation\n• Video tutorials\n• Community forums\n• Sample projects',
-                    icon: Icons.link,
+                  Text(
+                    widget.chapter.content,
+                    style: const TextStyle(fontSize: 16, color: Color(0xFF2D3142)),
                   ),
                 ],
               ),
